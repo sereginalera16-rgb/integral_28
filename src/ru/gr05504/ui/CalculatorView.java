@@ -14,6 +14,7 @@ public interface CalculatorView {
     String getIntervalsText();
     IntegrationMethod getMethod();
     Calculation getSelected();
+    String getParametersText();
 
     void clearForm();
     void showCalculations(List<Calculation> calculations);

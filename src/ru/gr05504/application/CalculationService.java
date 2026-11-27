@@ -11,19 +11,23 @@ import java.util.function.DoubleUnaryOperator;
 
 public class CalculationService {
     private final CalculationRepository repository;
-    private final FormulaParser parser;
+    private FormulaParser parser;
 
     public CalculationService(CalculationRepository repository, FormulaParser parser) {
         this.repository = repository;
         this.parser = parser;
     }
 
+    public void setParser(FormulaParser parser) {
+        this.parser = parser;
+    }
+
     // Разбирает формулу, вычисляет интеграл и сохраняет расчёт
     public Calculation calculate(String formula, double lower, double upper,
-                                 int intervals, IntegrationMethod method) {
+                                 int intervals, IntegrationMethod method, String parameters) {
         DoubleUnaryOperator f = parser.parse(formula);
         double result = Integrator.integrate(f, lower, upper, intervals, method);
-        Calculation calculation = new Calculation(formula, lower, upper, intervals, method, result);
+        Calculation calculation = new Calculation(formula, lower, upper, intervals, method, result, parameters);
         repository.save(calculation);
         return calculation;
     }

@@ -21,7 +21,7 @@ public class CalculationFormPresenter {
             double lower = parseNumber(view.getLowerText(), "Нижний предел");
             double upper = parseNumber(view.getUpperText(), "Верхний предел");
             int intervals = parseInteger(view.getIntervalsText(), "Число отрезков");
-            service.calculate(formula, lower, upper, intervals, view.getMethod());
+            service.calculate(formula, lower, upper, intervals, view.getMethod(), view.getParametersText());
             view.clearForm();
             return true;
         } catch (IllegalArgumentException ex) {
