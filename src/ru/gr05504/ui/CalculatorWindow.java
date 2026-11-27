@@ -2,8 +2,10 @@
 package ru.gr05504.ui;
 
 import ru.gr05504.application.CalculationService;
+import ru.gr05504.application.ReportFactory;
 import ru.gr05504.domain.Calculation;
 import ru.gr05504.domain.IntegrationMethod;
+import ru.gr05504.domain.Report;
 
 import javax.swing.*;
 import java.awt.*;
@@ -21,6 +23,13 @@ public class CalculatorWindow extends JFrame implements CalculatorView {
     private final DefaultListModel<Calculation> listModel = new DefaultListModel<>();
     private final JList<Calculation> calculationList = new JList<>(listModel);
 
+    // === НОВЫЕ ПОЛЯ ДЛЯ ФАБРИКИ ОТЧЕТОВ ===
+    private final JComboBox<ReportFactory.ReportType> reportTypeComboBox =
+            new JComboBox<>(ReportFactory.ReportType.values());
+    private final JButton generateReportButton = new JButton("Сформировать отчет");
+    private final JTextArea reportTextArea = new JTextArea(8, 40);
+    private Calculation lastCalculation; // последний успешный расчет
+
     private final CalculationFormPresenter formPresenter;
     private final CalculationListPresenter listPresenter;
 
@@ -31,12 +40,13 @@ public class CalculatorWindow extends JFrame implements CalculatorView {
         setTitle("Определённый интеграл");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         buildLayout();
-        setSize(760, 480);
+        setSize(760, 620); // немного увеличили высоту под панель отчета
         setLocationRelativeTo(null);
         listPresenter.start();
     }
 
     private void buildLayout() {
+        // ---- Форма ввода (как было) ----
         JPanel form = new JPanel(new GridLayout(5, 2, 5, 5));
         form.add(new JLabel("Формула f(x):"));
         form.add(formulaField);
@@ -57,9 +67,36 @@ public class CalculatorWindow extends JFrame implements CalculatorView {
         top.add(form, BorderLayout.CENTER);
         top.add(buttons, BorderLayout.SOUTH);
 
-        add(top, BorderLayout.NORTH);
-        add(new JScrollPane(calculationList), BorderLayout.CENTER);
+        // ---- Центр: список расчетов ----
+        JScrollPane listScroll = new JScrollPane(calculationList);
 
+        // === НОВОЕ: панель отчетов ===
+        reportTextArea.setEditable(false);
+        reportTextArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        reportTextArea.setLineWrap(true);
+        reportTextArea.setWrapStyleWord(true);
+        JScrollPane reportScroll = new JScrollPane(reportTextArea);
+        reportScroll.setBorder(BorderFactory.createTitledBorder("Текст отчета"));
+
+        JPanel reportControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        reportControls.add(new JLabel("Тип отчета:"));
+        reportControls.add(reportTypeComboBox);
+        reportControls.add(generateReportButton);
+
+        JPanel reportPanel = new JPanel(new BorderLayout(5, 5));
+        reportPanel.setBorder(BorderFactory.createTitledBorder("Отчет о вычислении"));
+        reportPanel.add(reportControls, BorderLayout.NORTH);
+        reportPanel.add(reportScroll, BorderLayout.CENTER);
+
+        generateReportButton.setEnabled(false); // пока нет расчета — недоступна
+        generateReportButton.addActionListener(e -> onGenerateReport());
+
+        // ---- Собираем окно ----
+        add(top, BorderLayout.NORTH);
+        add(listScroll, BorderLayout.CENTER);
+        add(reportPanel, BorderLayout.SOUTH); // панель отчета внизу
+
+        // ---- Рендерер списка (как было) ----
         calculationList.setCellRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value,
@@ -71,10 +108,63 @@ public class CalculatorWindow extends JFrame implements CalculatorView {
             }
         });
 
+        // ---- Обработчики ----
         calculateButton.addActionListener(e -> {
-            if (formPresenter.calculateClicked()) listPresenter.refresh();
+            if (formPresenter.calculateClicked()) {
+                listPresenter.refresh();
+                // После успешного расчета берём последний элемент списка
+                // (Presenter.refresh обновит список, но не вернёт результат напрямую)
+                lastCalculation = findLastCalculation();
+                updateReportControlsState();
+            }
         });
-        deleteButton.addActionListener(e -> listPresenter.deleteSelected());
+        deleteButton.addActionListener(e -> {
+            listPresenter.deleteSelected();
+            lastCalculation = null;
+            updateReportControlsState();
+        });
+    }
+
+    // Вспомогательный метод: берём последний добавленный расчет из списка
+    private Calculation findLastCalculation() {
+        if (listModel.getSize() == 0) return null;
+        return listModel.getElementAt(listModel.getSize() - 1);
+    }
+
+    private void updateReportControlsState() {
+        boolean hasCalculation = lastCalculation != null;
+        generateReportButton.setEnabled(hasCalculation);
+        if (!hasCalculation) {
+            reportTextArea.setText("");
+        }
+    }
+
+    private void onGenerateReport() {
+        if (lastCalculation == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Сначала выполните расчет",
+                    "Нет данных",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        ReportFactory.ReportType selectedType =
+                (ReportFactory.ReportType) reportTypeComboBox.getSelectedItem();
+        if (selectedType == null) return;
+
+        try {
+            // ПАТТЕРН ФАБРИЧНЫЙ МЕТОД В ДЕЙСТВИИ:
+            Report report = ReportFactory.createReport(selectedType);
+            String text = report.generate(lastCalculation);
+
+            reportTextArea.setText(text);
+            reportTextArea.setCaretPosition(0);
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Ошибка формирования отчета: " + ex.getMessage(),
+                    "Ошибка",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     // Строка списка: параметры решения и ответ
