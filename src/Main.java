@@ -13,5 +13,6 @@ void main() {
             new InMemoryCalculationRepository(),
             parser
     );
+
     new CalculatorWindow(service).setVisible(true);
 }
